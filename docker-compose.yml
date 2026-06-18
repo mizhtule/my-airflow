@@ -1,0 +1,51 @@
+name: my-airflow
+
+services:
+  mysql:
+    image: mysql:8
+    container_name: mysql
+    env_file:
+      - ./services/mysql/mysql.env
+    volumes:
+      - mysql_data:/var/lib/mysql
+      - ./services/mysql/docker-entrypoint-initdb.d:/docker-entrypoint-initdb.d:ro
+    ports:
+      - "3307:3306"
+    network_mode: bridge
+    restart: unless-stopped
+    healthcheck:
+      test: [ "CMD-SHELL", "mysqladmin ping -h localhost -u root -p$$MYSQL_ROOT_PASSWORD > /dev/null 2>&1" ]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+
+  airflow:
+    build:
+      context: ./containers/airflow/2.6
+      dockerfile: ./Dockerfile
+      tags:
+        - "my-airflow:2.6"
+    container_name: airflow
+    env_file:
+      - ./services/airflow/airflow.env
+    volumes:
+      - ./services/airflow/dags:/opt/airflow/dags:ro
+    ports:
+      - "8081:8080"
+    network_mode: bridge
+    restart: unless-stopped
+    depends_on:
+      mysql:
+        condition: service_healthy
+    command: [ "standalone" ]
+    healthcheck:
+      test: [ "CMD-SHELL", "airflow jobs check --job-type SchedulerJob --hostname \"$$(hostname)\" > /dev/null 2>&1" ]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 30s
+
+volumes:
+  mysql_data:
+    name: mysql_data
